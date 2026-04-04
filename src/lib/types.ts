@@ -46,6 +46,7 @@ export interface Project {
   name: string;
   description?: string;
   status: "active" | "paused" | "done";
+  color?: string;
   created_at: string;
   updated_at: string;
 }
@@ -86,9 +87,20 @@ export interface ScheduledJob {
   cron_expression: string;
   next_run?: string;
   last_run?: string;
+  last_run_result?: string;
   status: "active" | "paused" | "failed";
   linked_task_id?: string;
   created_at: string;
+}
+
+export interface FileRecord {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+  uploaded_at: string;
+  linked_to?: string;
+  path: string;
 }
 
 export interface DashboardStats {

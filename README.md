@@ -137,9 +137,41 @@ Main gaps found:
 4. Add project/task linking controls in the UI.
 5. Decide whether scheduled jobs should remain read-only or get a minimal local create/pause flow.
 
+## Phase 2
+
+### What's new in Phase 2
+
+- **Projects CRUD** — create/edit/delete with color picker and progress bar; "View tasks" links to kanban filtered by project.
+- **Files** — drag-and-drop upload zone, file card list, per-file task linking, delete (removes from disk + records).
+- **Scheduled jobs CRUD** — create/edit/delete/pause/resume jobs with agent dropdown; status badges (green/yellow/red).
+- **Kanban improvements** — quick-filter bar (All / My Tasks / CEO / Agent / Blocked / Review / Waiting on Human), URL param sync (`?assignee=`, `?status=`, `?project=`), task detail drawer now shows due date, depends_on, blocker_reason.
+- **Supabase adapter layer** — `src/lib/db.supabase.ts` defines the `DbAdapter` interface + `createSupabaseDb` factory. `src/lib/db.factory.ts` exports `getDb()` which returns local or Supabase adapter based on `DB_MODE`.
+- **Settings page** — fetches `/api/settings` for db mode + app name; lists all Phase 2 tables with descriptions.
+- **SQL schema** — `docs/supabase-schema.sql` has `CREATE TABLE` for all 8 collections.
+- **.env.example** — documents all supported env vars.
+
+### New API routes
+
+| Route | Methods | Description |
+|-------|---------|-------------|
+| `/api/projects/[id]` | PATCH, DELETE | Update or delete a project |
+| `/api/scheduled/[id]` | PATCH, DELETE | Update (incl. status toggle) or delete a job |
+| `/api/files` | GET | List uploaded FileRecords |
+| `/api/files/upload` | POST (FormData) | Upload a file to `data/uploads/` |
+| `/api/files/[id]` | PATCH, DELETE | Update linked_to or delete file from disk + DB |
+| `/api/settings` | GET | App name and DB mode |
+
+### Switching to Supabase
+
+1. Copy `.env.example` to `.env.local`
+2. Set `DB_MODE=supabase`, `SUPABASE_URL`, and `SUPABASE_ANON_KEY`
+3. Run `docs/supabase-schema.sql` in the Supabase SQL editor
+4. Fill in the `TODO` placeholders in `src/lib/db.supabase.ts` with real Supabase client calls
+
 ## Daily log
 
 | Date | Shipped |
 |------|---------|
 | 2026-04-03 | Baseline scaffold + local JSON app + dashboard/kanban/pages |
 | 2026-04-03 | v1 hardening pass: request validation, real files page, clearer settings + README audit |
+| 2026-04-04 | Phase 2: full CRUD on projects/scheduled/files, Supabase adapter layer, SQL schema, kanban filters |

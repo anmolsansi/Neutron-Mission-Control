@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   DndContext,
   DragEndEvent,
@@ -52,6 +53,16 @@ const priorityColors: Record<string, string> = {
   none: "bg-zinc-500/20 text-zinc-400 border-zinc-500/30",
 };
 
+const QUICK_FILTERS = [
+  { label: "All", assignee: "", status: "" },
+  { label: "My Tasks (Anmol)", assignee: "Anmol", status: "" },
+  { label: "CEO Tasks (neutron)", assignee: "neutron", status: "" },
+  { label: "Agent Tasks", assignee: "agent", status: "" },
+  { label: "Blocked", assignee: "", status: "Blocked" },
+  { label: "Review", assignee: "", status: "Review" },
+  { label: "Waiting on Human", assignee: "", status: "Waiting" },
+];
+
 function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   const style = {
@@ -80,6 +91,9 @@ function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
           <span key={tag} className="text-xs bg-zinc-700 text-zinc-300 px-1.5 py-0.5 rounded">{tag}</span>
         ))}
       </div>
+      {task.due_at && (
+        <p className="text-xs text-zinc-500 mt-1">Due: {new Date(task.due_at).toLocaleDateString()}</p>
+      )}
     </div>
   );
 }
@@ -122,15 +136,20 @@ function KanbanColumn({
   );
 }
 
-export default function KanbanPage() {
+function KanbanBoard() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
   const [tasks, setTasks] = useState<Task[]>([]);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [activeTask, setActiveTask] = useState<Task | null>(null);
   const [addingToColumn, setAddingToColumn] = useState<ColumnType | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState("");
-  const [filterAssignee, setFilterAssignee] = useState("");
-  const [filterPriority, setFilterPriority] = useState("");
   const [editFields, setEditFields] = useState<Partial<Task>>({});
+
+  const filterAssignee = searchParams.get("assignee") || "";
+  const filterStatus = searchParams.get("status") || "";
+  const filterProject = searchParams.get("project") || "";
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
 
@@ -140,9 +159,21 @@ export default function KanbanPage() {
 
   useEffect(() => { fetchTasks(); }, [fetchTasks]);
 
+  const setUrlParams = (assignee: string, status: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (assignee) params.set("assignee", assignee); else params.delete("assignee");
+    if (status) params.set("status", status); else params.delete("status");
+    router.push(`?${params.toString()}`, { scroll: false } as Parameters<typeof router.push>[1]);
+  };
+
   const filteredTasks = tasks.filter(t => {
-    if (filterAssignee && t.assigned_to !== filterAssignee) return false;
-    if (filterPriority && t.priority !== filterPriority) return false;
+    if (filterProject && t.project !== filterProject) return false;
+    if (filterAssignee) {
+      if (filterAssignee === "agent") {
+        if (!t.assigned_to?.toLowerCase().includes("agent") && !t.task_type?.toLowerCase().includes("agent")) return false;
+      } else if (t.assigned_to !== filterAssignee) return false;
+    }
+    if (filterStatus && t.status !== filterStatus) return false;
     return true;
   });
 
@@ -164,7 +195,6 @@ export default function KanbanPage() {
     const draggedTask = tasks.find(t => t.id === active.id);
     if (!draggedTask) return;
 
-    // Determine target column
     let targetColumn: ColumnType | null = null;
     if (COLUMNS.includes(over.id as ColumnType)) {
       targetColumn = over.id as ColumnType;
@@ -208,35 +238,44 @@ export default function KanbanPage() {
 
   const openTask = (task: Task) => {
     setSelectedTask(task);
-    setEditFields({ title: task.title, description: task.description, status: task.status, priority: task.priority, assigned_to: task.assigned_to, tags: task.tags });
+    setEditFields({ title: task.title, description: task.description, status: task.status, priority: task.priority, assigned_to: task.assigned_to, tags: task.tags, due_at: task.due_at });
   };
 
-  const uniqueAssignees = [...new Set(tasks.map(t => t.assigned_to).filter(Boolean))];
+  const activeFilter = QUICK_FILTERS.find(f => f.assignee === filterAssignee && f.status === filterStatus);
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-white">Kanban Board</h2>
-        <div className="flex gap-2">
-          <Select value={filterAssignee} onValueChange={(v) => setFilterAssignee(v ?? "")}>
-            <SelectTrigger className="w-40 bg-zinc-800 border-zinc-700 text-zinc-300 h-8 text-sm">
-              <SelectValue placeholder="All assignees" />
-            </SelectTrigger>
-            <SelectContent className="bg-zinc-800 border-zinc-700">
-              <SelectItem value="">All assignees</SelectItem>
-              {uniqueAssignees.map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Select value={filterPriority} onValueChange={(v) => setFilterPriority(v ?? "")}>
-            <SelectTrigger className="w-36 bg-zinc-800 border-zinc-700 text-zinc-300 h-8 text-sm">
-              <SelectValue placeholder="All priorities" />
-            </SelectTrigger>
-            <SelectContent className="bg-zinc-800 border-zinc-700">
-              <SelectItem value="">All priorities</SelectItem>
-              {["critical", "high", "medium", "low", "none"].map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-            </SelectContent>
-          </Select>
+        <div>
+          <h2 className="text-2xl font-bold text-white">
+            Kanban Board
+            {filterProject && <span className="text-zinc-400 font-normal text-lg ml-2">— {filterProject}</span>}
+          </h2>
         </div>
+        <Button
+          onClick={() => setAddingToColumn("Inbox")}
+          className="bg-blue-600 hover:bg-blue-700 text-white"
+          size="sm"
+        >
+          <Plus size={14} className="mr-1" /> Create task
+        </Button>
+      </div>
+
+      {/* Quick filter bar */}
+      <div className="flex gap-2 flex-wrap">
+        {QUICK_FILTERS.map(f => (
+          <button
+            key={f.label}
+            className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+              activeFilter?.label === f.label
+                ? "bg-blue-600 border-blue-600 text-white"
+                : "border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+            }`}
+            onClick={() => setUrlParams(f.assignee, f.status)}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
       <div className="overflow-x-auto pb-4">
@@ -325,6 +364,15 @@ export default function KanbanPage() {
                 />
               </div>
               <div>
+                <label className="text-xs text-zinc-500 mb-1 block">Due Date</label>
+                <Input
+                  type="date"
+                  value={editFields.due_at ? editFields.due_at.slice(0, 10) : ""}
+                  onChange={e => setEditFields(f => ({ ...f, due_at: e.target.value ? new Date(e.target.value).toISOString() : undefined }))}
+                  className="bg-zinc-800 border-zinc-700 text-zinc-100"
+                />
+              </div>
+              <div>
                 <label className="text-xs text-zinc-500 mb-1 block">Tags (comma separated)</label>
                 <Input
                   value={editFields.tags?.join(", ") || ""}
@@ -332,13 +380,29 @@ export default function KanbanPage() {
                   className="bg-zinc-800 border-zinc-700 text-zinc-100"
                 />
               </div>
+              {selectedTask.depends_on && selectedTask.depends_on.length > 0 && (
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Depends On</label>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedTask.depends_on.map(dep => (
+                      <span key={dep} className="text-xs bg-zinc-700 text-zinc-300 px-2 py-1 rounded font-mono">{dep}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {selectedTask.blocker_reason && (
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Blocker Reason</label>
+                  <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded p-2">{selectedTask.blocker_reason}</p>
+                </div>
+              )}
               {selectedTask.details && (
                 <div>
                   <label className="text-xs text-zinc-500 mb-1 block">Details</label>
                   <pre className="text-xs text-zinc-400 bg-zinc-800 p-3 rounded whitespace-pre-wrap">{selectedTask.details}</pre>
                 </div>
               )}
-              <div className="pt-2 border-t border-zinc-700">
+              <div className="pt-2 border-t border-zinc-700 space-y-1">
                 <p className="text-xs text-zinc-500">Created: {new Date(selectedTask.created_at).toLocaleString()}</p>
                 <p className="text-xs text-zinc-500">Updated: {new Date(selectedTask.updated_at).toLocaleString()}</p>
               </div>
@@ -373,5 +437,13 @@ export default function KanbanPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function KanbanPage() {
+  return (
+    <Suspense fallback={<div className="text-zinc-500">Loading...</div>}>
+      <KanbanBoard />
+    </Suspense>
   );
 }

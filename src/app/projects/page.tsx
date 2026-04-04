@@ -1,15 +1,93 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Project, Task } from "@/lib/types";
+
+const DEFAULT_COLORS = ["#3b82f6", "#8b5cf6", "#10b981", "#f59e0b", "#ef4444", "#ec4899", "#06b6d4"];
+
+function ProjectCard({
+  project,
+  tasks,
+  onEdit,
+  onDelete,
+}: {
+  project: Project;
+  tasks: Task[];
+  onEdit: (p: Project) => void;
+  onDelete: (id: string) => void;
+}) {
+  const router = useRouter();
+  const doneTasks = tasks.filter(t => t.status === "Done");
+  const progress = tasks.length > 0 ? (doneTasks.length / tasks.length) * 100 : 0;
+  const dotColor = project.color || "#3b82f6";
+
+  return (
+    <div className="bg-zinc-800 border border-zinc-700 rounded-lg p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: dotColor }} />
+          <h3 className="font-medium text-zinc-100">{project.name}</h3>
+        </div>
+        <span className="text-xs bg-zinc-700 text-zinc-300 px-2 py-1 rounded">{project.status}</span>
+      </div>
+      {project.description && <p className="text-sm text-zinc-400">{project.description}</p>}
+      <div>
+        <div className="flex justify-between text-xs text-zinc-500 mb-1">
+          <span>{doneTasks.length}/{tasks.length} tasks</span>
+          <span>{Math.round(progress)}%</span>
+        </div>
+        <div className="h-1.5 bg-zinc-700 rounded-full">
+          <div className="h-1.5 rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: dotColor }} />
+        </div>
+      </div>
+      <div className="flex gap-2 pt-1">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-zinc-400 hover:text-zinc-100 text-xs px-2"
+          onClick={() => router.push(`/kanban?project=${encodeURIComponent(project.name)}`)}
+        >
+          View tasks
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-zinc-400 hover:text-zinc-100 text-xs px-2"
+          onClick={() => onEdit(project)}
+        >
+          Edit
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-red-500 hover:text-red-400 text-xs px-2 ml-auto"
+          onClick={() => {
+            if (confirm(`Delete project "${project.name}"?`)) onDelete(project.id);
+          }}
+        >
+          Delete
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+interface ProjectForm {
+  name: string;
+  description: string;
+  color: string;
+}
 
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [newProjectName, setNewProjectName] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editProject, setEditProject] = useState<Project | null>(null);
+  const [form, setForm] = useState<ProjectForm>({ name: "", description: "", color: DEFAULT_COLORS[0] });
 
   const fetchData = () => {
     Promise.all([
@@ -20,81 +98,136 @@ export default function ProjectsPage() {
 
   useEffect(() => { fetchData(); }, []);
 
+  const openCreate = () => {
+    setForm({ name: "", description: "", color: DEFAULT_COLORS[0] });
+    setCreateOpen(true);
+  };
+
+  const openEdit = (project: Project) => {
+    setForm({ name: project.name, description: project.description || "", color: project.color || DEFAULT_COLORS[0] });
+    setEditProject(project);
+  };
+
   const handleCreate = async () => {
-    if (!newProjectName.trim()) return;
+    if (!form.name.trim()) return;
     await fetch("/api/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newProjectName }),
+      body: JSON.stringify({ name: form.name, description: form.description, color: form.color }),
     });
-    setNewProjectName("");
-    setDialogOpen(false);
+    setCreateOpen(false);
     fetchData();
   };
+
+  const handleEdit = async () => {
+    if (!editProject || !form.name.trim()) return;
+    await fetch(`/api/projects/${editProject.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: form.name, description: form.description, color: form.color }),
+    });
+    setEditProject(null);
+    fetchData();
+  };
+
+  const handleDelete = async (id: string) => {
+    await fetch(`/api/projects/${id}`, { method: "DELETE" });
+    fetchData();
+  };
+
+  const ProjectFormFields = () => (
+    <div className="space-y-3 mt-2">
+      <div>
+        <label className="text-xs text-zinc-500 mb-1 block">Name</label>
+        <Input
+          placeholder="Project name..."
+          value={form.name}
+          onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+          className="bg-zinc-800 border-zinc-700 text-zinc-100"
+          autoFocus
+        />
+      </div>
+      <div>
+        <label className="text-xs text-zinc-500 mb-1 block">Description</label>
+        <Textarea
+          placeholder="Optional description..."
+          value={form.description}
+          onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+          className="bg-zinc-800 border-zinc-700 text-zinc-100"
+          rows={2}
+        />
+      </div>
+      <div>
+        <label className="text-xs text-zinc-500 mb-1 block">Color</label>
+        <div className="flex items-center gap-2">
+          <Input
+            type="color"
+            value={form.color}
+            onChange={e => setForm(f => ({ ...f, color: e.target.value }))}
+            className="w-10 h-8 p-1 bg-zinc-800 border-zinc-700 cursor-pointer"
+          />
+          <div className="flex gap-1">
+            {DEFAULT_COLORS.map(c => (
+              <button
+                key={c}
+                className="w-5 h-5 rounded-full border-2 transition-all"
+                style={{ backgroundColor: c, borderColor: form.color === c ? "white" : "transparent" }}
+                onClick={() => setForm(f => ({ ...f, color: c }))}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold text-white">Projects</h2>
-        <Button onClick={() => setDialogOpen(true)} className="bg-blue-600 hover:bg-blue-700 text-white">New Project</Button>
+        <Button onClick={openCreate} className="bg-blue-600 hover:bg-blue-700 text-white">New Project</Button>
       </div>
 
-      {projects.length === 0 && <p className="text-zinc-500">No projects yet. Create one to get started.</p>}
+      {projects.length === 0 && (
+        <p className="text-zinc-500">No projects yet. Create one to get started.</p>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
-        {projects.map(project => {
-          const projectTasks = tasks.filter(t => t.project === project.id);
-          const doneTasks = projectTasks.filter(t => t.status === "Done");
-          const progress = projectTasks.length > 0 ? (doneTasks.length / projectTasks.length) * 100 : 0;
-          return (
-            <div key={project.id} className="bg-zinc-800 border border-zinc-700 rounded-lg p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-medium text-zinc-100">{project.name}</h3>
-                <span className="text-xs bg-zinc-700 text-zinc-300 px-2 py-1 rounded">{project.status}</span>
-              </div>
-              {project.description && <p className="text-sm text-zinc-400">{project.description}</p>}
-              <div>
-                <div className="flex justify-between text-xs text-zinc-500 mb-1">
-                  <span>{doneTasks.length}/{projectTasks.length} tasks</span>
-                  <span>{Math.round(progress)}%</span>
-                </div>
-                <div className="h-1.5 bg-zinc-700 rounded-full">
-                  <div className="h-1.5 bg-blue-500 rounded-full" style={{ width: `${progress}%` }} />
-                </div>
-              </div>
-              <div className="space-y-1">
-                {projectTasks.slice(0, 3).map(t => (
-                  <div key={t.id} className="flex items-center gap-2 text-xs text-zinc-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-zinc-500" />
-                    <span className="truncate">{t.title}</span>
-                    <span className="ml-auto text-zinc-600">{t.status}</span>
-                  </div>
-                ))}
-                {projectTasks.length > 3 && <p className="text-xs text-zinc-500">+{projectTasks.length - 3} more</p>}
-              </div>
-            </div>
-          );
-        })}
+        {projects.map(project => (
+          <ProjectCard
+            key={project.id}
+            project={project}
+            tasks={tasks.filter(t => t.project === project.id || t.project === project.name)}
+            onEdit={openEdit}
+            onDelete={handleDelete}
+          />
+        ))}
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      {/* Create Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="bg-zinc-900 border-zinc-700 text-zinc-100">
           <DialogHeader>
             <DialogTitle className="text-zinc-100">New Project</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 mt-2">
-            <Input
-              placeholder="Project name..."
-              value={newProjectName}
-              onChange={e => setNewProjectName(e.target.value)}
-              className="bg-zinc-800 border-zinc-700 text-zinc-100"
-              onKeyDown={e => e.key === "Enter" && handleCreate()}
-              autoFocus
-            />
-            <div className="flex gap-2 justify-end">
-              <Button variant="ghost" className="text-zinc-400" onClick={() => setDialogOpen(false)}>Cancel</Button>
-              <Button onClick={handleCreate} className="bg-blue-600 hover:bg-blue-700 text-white">Create</Button>
-            </div>
+          <ProjectFormFields />
+          <div className="flex gap-2 justify-end mt-2">
+            <Button variant="ghost" className="text-zinc-400" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreate} className="bg-blue-600 hover:bg-blue-700 text-white">Create</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={!!editProject} onOpenChange={open => !open && setEditProject(null)}>
+        <DialogContent className="bg-zinc-900 border-zinc-700 text-zinc-100">
+          <DialogHeader>
+            <DialogTitle className="text-zinc-100">Edit Project</DialogTitle>
+          </DialogHeader>
+          <ProjectFormFields />
+          <div className="flex gap-2 justify-end mt-2">
+            <Button variant="ghost" className="text-zinc-400" onClick={() => setEditProject(null)}>Cancel</Button>
+            <Button onClick={handleEdit} className="bg-blue-600 hover:bg-blue-700 text-white">Save</Button>
           </div>
         </DialogContent>
       </Dialog>

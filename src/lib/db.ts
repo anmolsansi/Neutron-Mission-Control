@@ -1,7 +1,7 @@
 // src/lib/db.ts
 import fs from 'fs';
 import path from 'path';
-import { Task, Agent, Project, Note, MemoryItem, ActivityLog, ScheduledJob } from './types';
+import { Task, Agent, Project, Note, MemoryItem, ActivityLog, ScheduledJob, FileRecord } from './types';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 
@@ -69,6 +69,21 @@ export const createProject = (project: Project): Project => {
   projects.push(project);
   saveProjects(projects);
   return project;
+};
+export const updateProject = (id: string, updates: Partial<Project>): Project | null => {
+  const projects = getProjects();
+  const idx = projects.findIndex(p => p.id === id);
+  if (idx === -1) return null;
+  projects[idx] = { ...projects[idx], ...updates, updated_at: new Date().toISOString() };
+  saveProjects(projects);
+  return projects[idx];
+};
+export const deleteProject = (id: string): boolean => {
+  const projects = getProjects();
+  const filtered = projects.filter(p => p.id !== id);
+  if (filtered.length === projects.length) return false;
+  saveProjects(filtered);
+  return true;
 };
 
 // Notes
@@ -143,4 +158,44 @@ export const createScheduledJob = (job: ScheduledJob): ScheduledJob => {
   jobs.push(job);
   saveScheduledJobs(jobs);
   return job;
+};
+export const updateScheduledJob = (id: string, updates: Partial<ScheduledJob>): ScheduledJob | null => {
+  const jobs = getScheduledJobs();
+  const idx = jobs.findIndex(j => j.id === id);
+  if (idx === -1) return null;
+  jobs[idx] = { ...jobs[idx], ...updates };
+  saveScheduledJobs(jobs);
+  return jobs[idx];
+};
+export const deleteScheduledJob = (id: string): boolean => {
+  const jobs = getScheduledJobs();
+  const filtered = jobs.filter(j => j.id !== id);
+  if (filtered.length === jobs.length) return false;
+  saveScheduledJobs(filtered);
+  return true;
+};
+
+// Files
+export const getFiles = (): FileRecord[] => readJson<FileRecord>('files.json');
+export const saveFiles = (files: FileRecord[]): void => writeJson('files.json', files);
+export const createFile = (file: FileRecord): FileRecord => {
+  const files = getFiles();
+  files.push(file);
+  saveFiles(files);
+  return file;
+};
+export const updateFile = (id: string, updates: Partial<FileRecord>): FileRecord | null => {
+  const files = getFiles();
+  const idx = files.findIndex(f => f.id === id);
+  if (idx === -1) return null;
+  files[idx] = { ...files[idx], ...updates };
+  saveFiles(files);
+  return files[idx];
+};
+export const deleteFile = (id: string): boolean => {
+  const files = getFiles();
+  const filtered = files.filter(f => f.id !== id);
+  if (filtered.length === files.length) return false;
+  saveFiles(filtered);
+  return true;
 };
