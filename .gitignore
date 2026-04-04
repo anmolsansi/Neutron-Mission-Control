@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local data files — do not commit personal task/agent data
+data/*.json
+data/uploads/
+.env.local
