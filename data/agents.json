@@ -1,0 +1,10 @@
+[
+  {"id": "neutron", "name": "Neutron (CEO)", "role": "CEO", "current_focus": "Mission Control build", "status": "active", "last_seen": "2026-04-03T23:27:00Z"},
+  {"id": "assistant_1", "name": "assistant_1", "role": "Kanban Support", "current_focus": "task tracking", "status": "idle", "last_seen": "2026-04-03T23:27:00Z"},
+  {"id": "assistant_2", "name": "assistant_2", "role": "Secondary Support", "current_focus": null, "status": "idle", "last_seen": null},
+  {"id": "job_search", "name": "job_search", "role": "Job Search", "current_focus": null, "status": "idle", "last_seen": null},
+  {"id": "ops_team", "name": "ops_team", "role": "Operations", "current_focus": null, "status": "idle", "last_seen": null},
+  {"id": "research_team", "name": "research_team", "role": "Research", "current_focus": null, "status": "idle", "last_seen": null},
+  {"id": "business_research_team", "name": "business_research_team", "role": "Business Research", "current_focus": null, "status": "idle", "last_seen": null},
+  {"id": "staff_engineer", "name": "staff_engineer", "role": "Staff Engineer", "current_focus": null, "status": "idle", "last_seen": null}
+]
