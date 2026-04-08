@@ -63,6 +63,19 @@ const QUICK_FILTERS = [
   { label: "Waiting on Human", assignee: "", status: "Waiting" },
 ];
 
+const ASSIGNEE_OPTIONS = [
+  { label: "Unassigned", value: "__unassigned__" },
+  { label: "Anmol", value: "Anmol" },
+  { label: "Neutron", value: "Neutron" },
+  { label: "assistant_1", value: "assistant_1" },
+  { label: "assistant_2", value: "assistant_2" },
+  { label: "ops_team", value: "ops_team" },
+  { label: "research_team", value: "research_team" },
+  { label: "business_research_team", value: "business_research_team" },
+  { label: "staff_engineer", value: "staff_engineer" },
+  { label: "job_search", value: "job_search" },
+] as const;
+
 function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   const style = {
@@ -246,6 +259,29 @@ function KanbanBoard() {
     setSelectedTask(null);
   };
 
+  const updateAssignedTo = async (taskId: string, assignedTo?: string | null) => {
+    const normalizedAssignedTo = assignedTo?.trim() ? assignedTo : "";
+
+    setTasks(current => current.map(task => (
+      task.id === taskId ? { ...task, assigned_to: normalizedAssignedTo } : task
+    )));
+    setSelectedTask(current => current?.id === taskId ? { ...current, assigned_to: normalizedAssignedTo } : current);
+    setEditFields(current => ({ ...current, assigned_to: normalizedAssignedTo }));
+
+    const response = await fetch(`/api/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assigned_to: normalizedAssignedTo }),
+    });
+
+    if (!response.ok) {
+      fetchTasks();
+      return;
+    }
+
+    fetchTasks();
+  };
+
   const handleAddTask = async () => {
     if (!newTaskTitle.trim() || !addingToColumn) return;
     await fetch("/api/tasks", {
@@ -361,10 +397,10 @@ function KanbanBoard() {
                       await moveTaskStatus(selectedTask.id, newStatus);
                     }}
                   >
-                    <SelectTrigger className="bg-zinc-800 border-zinc-700 text-zinc-100">
-                      <SelectValue />
+                    <SelectTrigger className="border-zinc-600 bg-zinc-800 text-zinc-50 shadow-sm focus:ring-zinc-500 data-[placeholder]:text-zinc-300">
+                      <SelectValue className="text-zinc-50" />
                     </SelectTrigger>
-                    <SelectContent className="bg-zinc-800 border-zinc-700">
+                    <SelectContent className="border-zinc-700 bg-zinc-800 text-zinc-50">
                       {COLUMNS.map(status => (
                         <SelectItem key={status} value={status}>{status}</SelectItem>
                       ))}
@@ -387,11 +423,25 @@ function KanbanBoard() {
               </div>
               <div>
                 <label className="text-xs text-zinc-500 mb-1 block">Assigned To</label>
-                <Input
-                  value={editFields.assigned_to || ""}
-                  onChange={e => setEditFields(f => ({ ...f, assigned_to: e.target.value }))}
-                  className="bg-zinc-800 border-zinc-700 text-zinc-100"
-                />
+                <Select
+                  value={editFields.assigned_to || "__unassigned__"}
+                  onValueChange={async (value) => {
+                    if (!selectedTask) return;
+                    await updateAssignedTo(
+                      selectedTask.id,
+                      value === "__unassigned__" ? undefined : value,
+                    );
+                  }}
+                >
+                  <SelectTrigger className="bg-zinc-800 border-zinc-700 text-zinc-100">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-zinc-800 border-zinc-700 text-zinc-100">
+                    {ASSIGNEE_OPTIONS.map(option => (
+                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label className="text-xs text-zinc-500 mb-1 block">Due Date</label>
