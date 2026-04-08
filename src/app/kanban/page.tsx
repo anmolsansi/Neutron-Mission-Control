@@ -187,6 +187,33 @@ function KanbanBoard() {
     setActiveTask(task || null);
   };
 
+  const moveTaskStatus = async (taskId: string, newStatus: ColumnType) => {
+    const previousTasks = tasks;
+    const previousSelectedTask = selectedTask;
+    const previousEditFields = editFields;
+
+    setTasks(current => current.map(task => (
+      task.id === taskId ? { ...task, status: newStatus } : task
+    )));
+    setSelectedTask(current => current?.id === taskId ? { ...current, status: newStatus } : current);
+    setEditFields(current => ({ ...current, status: newStatus }));
+
+    const response = await fetch(`/api/tasks/${taskId}/move`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus }),
+    });
+
+    if (!response.ok) {
+      setTasks(previousTasks);
+      setSelectedTask(previousSelectedTask);
+      setEditFields(previousEditFields);
+      return;
+    }
+
+    fetchTasks();
+  };
+
   const handleDragEnd = async (event: DragEndEvent) => {
     setActiveTask(null);
     const { active, over } = event;
@@ -204,12 +231,7 @@ function KanbanBoard() {
     }
 
     if (targetColumn && targetColumn !== draggedTask.status) {
-      await fetch(`/api/tasks/${draggedTask.id}/move`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: targetColumn }),
-      });
-      fetchTasks();
+      await moveTaskStatus(draggedTask.id, targetColumn);
     }
   };
 
@@ -330,13 +352,21 @@ function KanbanBoard() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-zinc-500 mb-1 block">Status</label>
-                  <Select value={editFields.status} onValueChange={v => setEditFields(f => ({ ...f, status: v as Task["status"] }))}>
+                  <Select
+                    value={editFields.status}
+                    onValueChange={async (value) => {
+                      if (!selectedTask) return;
+                      const newStatus = value as ColumnType;
+                      if (newStatus === selectedTask.status) return;
+                      await moveTaskStatus(selectedTask.id, newStatus);
+                    }}
+                  >
                     <SelectTrigger className="bg-zinc-800 border-zinc-700 text-zinc-100">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-zinc-800 border-zinc-700">
-                      {["Inbox", "Planned", "In Progress", "Waiting", "Blocked", "Review", "Done", "Recurring"].map(s => (
-                        <SelectItem key={s} value={s}>{s}</SelectItem>
+                      {COLUMNS.map(status => (
+                        <SelectItem key={status} value={status}>{status}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
